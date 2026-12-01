@@ -1,0 +1,146 @@
+#!/bin/bash
+# pp: Pool Pros lab helper for the Linux+ Unit 2 labs.
+# Shows each lab step right in the terminal and checks your work.
+#   pp 11        start lesson 11 (resets its practice data)
+#   pp           show the step you're on
+#   pp check     check your work, then move to the next step   (short: pp c)
+#   pp next      skip to the next step                         (short: pp n)
+#   pp back      go back one step                              (short: pp b)
+#   pp go 5      jump to step 5
+#   pp list      list every step in this lesson
+#   pp quiz      hide the command, so you have to type it from memory (pp quiz off = show it again)
+#   pp stuck     common problems and fixes
+#   pp update    get the newest labs
+
+KIT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+DATA="$KIT/pp/data"
+STATE="$HOME/.pp_state"
+
+if [ -t 1 ]; then
+  B=$'\e[1m'; D=$'\e[2m'; R=$'\e[0m'; CY=$'\e[36m'; GR=$'\e[32m'; YL=$'\e[33m'; RD=$'\e[31m'; MG=$'\e[35m'
+else B=; D=; R=; CY=; GR=; YL=; RD=; MG=; fi
+
+LESSON=""; STEP=1; QUIZ=0
+[ -f "$STATE" ] && . "$STATE"
+save(){ printf 'LESSON=%s\nSTEP=%s\nQUIZ=%s\n' "$LESSON" "$STEP" "$QUIZ" > "$STATE"; }
+
+wrap(){ fold -s -w "${COLUMNS:-80}" | sed "s/^/$1/"; }
+line(){ printf '%s\n' "${D}$(printf '%.0s─' $(seq 1 "${1:-60}"))${R}"; }
+
+need_lesson(){
+  if [ -z "$LESSON" ] || [ ! -d "$DATA/$LESSON" ]; then
+    echo "No lesson started yet. Type ${B}pp 10${R} (or 11, 12, 13, 14, 15) to start one."; exit 1
+  fi
+  . "$DATA/$LESSON/lesson.sh"
+}
+
+load_step(){ . "$DATA/$LESSON/$(printf '%02d' "$STEP").sh"; }
+
+show(){
+  need_lesson; load_step
+  echo
+  echo "${MG}${B}$L_TICKET${R} ${D}·${R} ${B}Lesson $LESSON: $L_TITLE${R} ${D}· objective $L_OBJ · step $STEP of $L_STEPS${R}"
+  line
+  echo "${B}$S_TITLE${R}" | wrap ""
+  echo
+  echo "${CY}${B}WHY${R}"; echo "$S_WHY" | wrap "  "
+  echo
+  if [ "$QUIZ" = 1 ]; then
+    echo "${YL}${B}TYPE THIS${R} ${D}(quiz mode: command hidden, type pp hint to see it)${R}"
+    echo "$S_DOES" | wrap "  "
+  else
+    echo "${YL}${B}TYPE THIS${R}"
+    while IFS= read -r l; do
+      case "$l" in "("*) echo "  ${D}$l${R}";; "#"*) echo "  ${D}$l${R}";; *) echo "  ${YL}\$ ${R}${B}$l${R}";; esac
+    done <<< "$S_CMD"
+    echo
+    echo "${CY}${B}WHAT IT DOES${R}"; echo "$S_DOES" | wrap "  "
+    echo
+    echo "${CY}${B}EACH PART${R}"
+    while IFS=$'\t' read -r p m; do [ -n "$p" ] && printf "  ${GR}%-22s${R} %s\n" "$p" "$m"; done <<< "$S_PARTS"
+  fi
+  echo
+  echo "${CY}${B}YOU SHOULD SEE${R}"; echo "$S_EXPECT" | wrap "  ${D}│${R} "
+  line
+  if [ -n "$S_CHECK" ]; then
+    echo "When you're done, type ${B}pp check${R}. ${D}(pp list · pp back · pp stuck)${R}"
+  else
+    echo "This step changes nothing to check. Compare your output above, then type ${B}pp next${R}."
+  fi
+  echo
+}
+
+run_check(){
+  need_lesson; load_step
+  if [ -z "$S_CHECK" ]; then
+    echo "${D}Nothing to check on this step. Moving on.${R}"; advance; return
+  fi
+  if bash -c "$S_CHECK" >/dev/null 2>&1; then
+    echo; echo "${GR}${B}✔ Step $STEP done.${R}"
+    advance
+  else
+    echo; echo "${RD}${B}✘ Not yet.${R} The server doesn't look right for step $STEP."
+    echo "  Re-read ${B}TYPE THIS${R} (type ${B}pp${R} to see it again) and make sure every line ran without errors."
+    echo "  Stuck? Type ${B}pp stuck${R}. To skip anyway: ${B}pp next${R}."
+  fi
+}
+
+advance(){
+  need_lesson
+  if [ "$STEP" -ge "$L_STEPS" ]; then
+    echo; echo "${GR}${B}🎫 Ticket $L_TICKET closed!${R} $L_CLOSE" | wrap ""
+    nextl=$((LESSON+1))
+    if [ -d "$DATA/$nextl" ]; then echo "Next up: ${B}pp $nextl${R}. Then take the lesson $LESSON quiz in the trainer."; else echo "That was the last Unit 2 lab. Go crush the quiz."; fi
+    echo; return
+  fi
+  STEP=$((STEP+1)); save; show
+}
+
+precleanup(){
+  # Remove leftovers from an earlier try so the lesson starts clean.
+  case "$1" in
+    11) for u in areyes bcarter cdiaz dpatel; do id "$u" >/dev/null 2>&1 && sudo userdel -r "$u" >/dev/null 2>&1; sudo rm -rf "/home/$u"; done
+        for g in sales support customer-care; do getent group "$g" >/dev/null && sudo groupdel "$g" >/dev/null 2>&1; done
+        sudo rm -f /etc/skel/WELCOME.txt ;;
+    12) pkill -x cpuhog.sh 2>/dev/null; pkill -x poolapp.sh 2>/dev/null; crontab -l 2>/dev/null | grep -v report.sh | crontab - 2>/dev/null ;;
+    14) sudo systemctl disable --now poolapp poolreport.timer >/dev/null 2>&1
+        sudo systemctl unmask poolapp >/dev/null 2>&1
+        sudo rm -rf /etc/systemd/system/poolapp.service /etc/systemd/system/poolapp.service.d /etc/systemd/system/poolreport.*
+        sudo systemctl daemon-reload 2>/dev/null ;;
+    15) command -v podman >/dev/null && { podman rm -f web pool api >/dev/null 2>&1; podman network rm poolnet >/dev/null 2>&1; podman volume rm pooldata >/dev/null 2>&1; } ;;
+  esac
+}
+
+start(){
+  if [ ! -d "$DATA/$1" ]; then echo "There's no lesson $1. Unit 2 labs are 10 to 15."; exit 1; fi
+  echo "${D}Setting up lesson $1 (fresh practice files in ~/linuxlab2)...${R}"
+  case "$1" in 11|14) echo "${D}This lesson uses sudo, so it may ask for your password.${R}";; esac
+  precleanup "$1"
+  bash "$KIT/u2.sh" >/dev/null
+  LESSON="$1"; STEP=1; save
+  . "$DATA/$LESSON/lesson.sh"
+  echo
+  echo "${MG}${B}NEW TICKET $L_TICKET${R}  from ${B}$L_FROM${R}"
+  echo "${B}$L_SUBJECT${R}"
+  echo "$L_BODY" | wrap "  "
+  echo
+  echo "${D}First type: cd ~/linuxlab2   (all lab files live there)${R}"
+  show
+}
+
+case "${1:-show}" in
+  show|"") show ;;
+  c|check) run_check ;;
+  n|next) need_lesson; advance ;;
+  b|back) need_lesson; [ "$STEP" -gt 1 ] && STEP=$((STEP-1)); save; show ;;
+  go) need_lesson; if [ "${2:-0}" -ge 1 ] 2>/dev/null && [ "$2" -le "$L_STEPS" ]; then STEP=$2; save; show; else echo "Pick a step from 1 to $L_STEPS."; fi ;;
+  l|list) need_lesson; echo "${B}Lesson $LESSON: $L_TITLE${R}"; for f in "$DATA/$LESSON"/[0-9]*.sh; do n=$((10#$(basename "$f" .sh))); . "$f"; mark="  "; [ "$n" -lt "$STEP" ] && mark="${GR}✔${R} "; [ "$n" -eq "$STEP" ] && mark="${YL}▶${R} "; printf '%s%2d. %s\n' "$mark" "$n" "$(echo "$S_TITLE" | cut -c1-70)"; done ;;
+  quiz) [ "${2:-on}" = off ] && QUIZ=0 || QUIZ=1; save; show ;;
+  hint) need_lesson; load_step; echo; while IFS= read -r l; do echo "  ${YL}\$ ${R}${B}$l${R}"; done <<< "$S_CMD"; echo ;;
+  stuck) need_lesson; echo; echo "${B}Common problems in lesson $LESSON${R}"; echo "$L_STUCK"; echo "• Command not found: check spelling, or install it (the step usually says how)."; echo "• No such file: run cd ~/linuxlab2 first."; echo ;;
+  update) git -C "$KIT" pull -q && echo "${GR}Labs updated.${R}" ;;
+  reset) precleanup "$LESSON"; bash "$KIT/u2.sh" >/dev/null; STEP=1; save; show ;;
+  help|-h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  1[0-5]) start "$1" ;;
+  *) echo "Unknown option. Type ${B}pp help${R}." ;;
+esac

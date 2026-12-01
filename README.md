@@ -4,7 +4,27 @@ Hands-on practice labs for **CompTIA Linux+ (XK0-006)**.
 
 Every script only creates **fake practice data** (made-up companies, users and files). Run them in a throwaway Linux VM, never on a computer you care about.
 
-## Get the kit (type this in the VM terminal)
+## Fastest way: one paste (Unit 2)
+
+Type or paste this once in the VM terminal:
+
+```bash
+curl -sL https://raw.githubusercontent.com/TripleB384/labkit/main/go | bash
+```
+
+It downloads the kit, installs the `pp` lab helper, and builds the Unit 2 practice files. Then:
+
+| Command | What it does |
+|---|---|
+| `pp 10` | start lesson 10 (or 11 to 15), with fresh practice files |
+| `pp` | show the step you're on, right in the terminal |
+| `pp check` | check your work, then show the next step |
+| `pp next` / `pp back` | move without checking |
+| `pp list` | every step, with a check mark on the ones you did |
+| `pp quiz` | hide commands so you type them from memory (`pp quiz off` to undo) |
+| `pp stuck` | common problems and fixes |
+
+## Get the kit by hand (type this in the VM terminal)
 
 With git:
 
