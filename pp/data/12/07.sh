@@ -1,0 +1,7 @@
+S_TITLE='Watch it eat CPU live in top.'
+S_CMD='top'
+S_WHY='top is the live view admins open first when a server is slow.'
+S_DOES='Opens a live process list sorted by CPU. Press q to quit.'
+S_PARTS='top	Live view of processes (P = sort by CPU, q = quit)'
+S_EXPECT='cpuhog.sh near the top, about 100% CPU, NI = -5.'
+S_CHECK=''
